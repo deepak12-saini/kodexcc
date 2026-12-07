@@ -302,7 +302,8 @@ class PeopleController extends AppController
             $password = (string)($data['password'] ?? '');
             $isoRole = (string)($data['iso_role'] ?? '');
             $isoMenus = \App\Utility\IsoAccess::cleanMenus($data['iso_menus'] ?? []);
-            unset($data['username'], $data['password'], $data['iso_role'], $data['iso_menus']);
+            $logisticsAccess = !empty($data['logistics_access']) ? 1 : 0;
+            unset($data['username'], $data['password'], $data['iso_role'], $data['iso_menus'], $data['logistics_access']);
             if (empty($data['employee_code'])) {
                 $data['employee_code'] = 'KDX-EMP-' . str_pad((string)((int)$table->find()->count() + 1), 3, '0', STR_PAD_LEFT);
             }
@@ -321,7 +322,7 @@ class PeopleController extends AppController
             }
             $entity = $table->patchEntity($entity, $data);
             if ($table->save($entity)) {
-                if (!$this->saveLogin((int)$entity->id, $username, $password, $isoRole, $isoMenus, $entity->hr_user ?? null)) {
+                if (!$this->saveLogin((int)$entity->id, $username, $password, $isoRole, $isoMenus, $entity->hr_user ?? null, $logisticsAccess)) {
                     return $this->redirect(['action' => 'employeeForm', $entity->id]);
                 }
                 $this->Flash->success('Employee saved.');
@@ -427,7 +428,7 @@ class PeopleController extends AppController
         return null;
     }
 
-    private function saveLogin(int $employeeId, string $username, string $password, string $isoRole, array $isoMenus, $existing): bool
+    private function saveLogin(int $employeeId, string $username, string $password, string $isoRole, array $isoMenus, $existing, int $logisticsAccess = 0): bool
     {
         if (!isset(IsoAccess::ROLES[$isoRole])) {
             $isoRole = '';
@@ -442,6 +443,7 @@ class PeopleController extends AppController
             'employee_id' => $employeeId,
             'iso_role' => $isoRole !== '' ? $isoRole : null,
             'iso_sections' => $menus,
+            'logistics_access' => $logisticsAccess ? 1 : 0,
             'is_active' => 1,
             'modified' => date('Y-m-d H:i:s'),
         ];

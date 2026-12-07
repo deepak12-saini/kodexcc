@@ -50,6 +50,14 @@
 				<div class="kx-grid">
 					<label class="kx-field"><span>Username</span><input name="username" value="<?php echo h($entity->hr_user->username ?? ''); ?>"></label>
 					<label class="kx-field"><span>Password</span><input name="password" type="password" autocomplete="new-password" value="" placeholder="<?php echo empty($entity->hr_user) ? 'Set a password to create the login' : 'Leave blank to keep the current password'; ?>"></label>
+					<label class="kx-field kx-span">
+						<span>Container portal</span>
+						<label class="kx-tick">
+							<input type="checkbox" name="logistics_access" value="1" <?php echo !empty($entity->hr_user) && !empty($entity->hr_user->logistics_access) ? 'checked' : ''; ?>>
+							This person can sign in at the container tracking address
+						</label>
+						<p class="kx-hint">Separate from ISO. The address is <?php echo SITEURL; ?>logistics. A username and password are required.</p>
+					</label>
 					<label class="kx-field kx-span"><span>ISO role</span>
 						<select name="iso_role">
 							<option value="">No ISO access</option>

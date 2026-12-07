@@ -9,7 +9,7 @@
 		     <h5>Our Company</h5>
 			 <ul>
 			     <li><a href="http://www.durotechindustries.com.au/wp-content/uploads/Brochure/Durotech_Credit%20Application_Term_and_condition.pdf">Terms & Conditions of Use</a></li>
-				 <li><a href="<?php echo SITEURL ?>#">Privacy Policy</a></li>
+				 <li><a href="<?php echo SITimage.pngEURL ?>#">Privacy Policy</a></li>
 				 <li><a href="<?php echo SITEURL ?>#">Specifications</a></li>
 				 <li><a href="<?php echo SITEURL ?>about">About</a></li>				 
 			 </ul>

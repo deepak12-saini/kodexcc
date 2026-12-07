@@ -51,7 +51,6 @@ class IsoDailyReport
         }
 
         $containers = TableRegistry::getTableLocator()->get('IsoContainers')->find()
-            ->where(['IsoContainers.status' => 'in_transit'])
             ->orderBy(['IsoContainers.dispatched_on' => 'ASC', 'IsoContainers.id' => 'ASC'])
             ->all()
             ->toList();
@@ -85,14 +84,11 @@ class IsoDailyReport
         $body .= $closedRows === []
             ? '<p style="margin:0 0 16px;">Nothing was closed yesterday.</p>'
             : self::table($closedRows, $actions, false);
-        $body .= '<p style="margin:16px 0 6px;font-weight:700;">Containers in transit (' . count($containers) . ')</p>';
-        $body .= $containers === []
-            ? '<p style="margin:0;">No containers are in transit.</p>'
-            : self::containerTable($containers);
+        $body .= self::containerSummary($containers);
 
         return '<!DOCTYPE html><html><body style="margin:0;padding:0;background:#eef2f6;">'
             . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f6;padding:28px 12px;"><tr><td align="center">'
-            . '<table role="presentation" width="640" cellpadding="0" cellspacing="0" style="width:640px;max-width:640px;background:#ffffff;border-radius:16px;">'
+            . '<table role="presentation" width="760" cellpadding="0" cellspacing="0" style="width:760px;max-width:760px;background:#ffffff;border-radius:16px;">'
             . '<tr><td style="background:#07111f;padding:18px 28px;"><img src="https://kodexcc.com/img/kodex-logo.png" alt="Kodex" height="48" style="display:block;height:48px;border:0;"></td></tr>'
             . '<tr><td style="padding:28px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#111827;">' . $body . '</td></tr>'
             . '<tr><td style="padding:0 28px 28px;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#6b7280;">Sent automatically each morning to the director.</td></tr>'
@@ -180,23 +176,81 @@ class IsoDailyReport
     /**
      * @param list<object> $containers
      */
-    private static function containerTable(array $containers): string
+    private static function containerSummary(array $containers): string
     {
-        $html = '<table width="100%" cellpadding="6" cellspacing="0" style="border-collapse:collapse;font-size:13px;">'
-            . '<tr style="background:#f3f4f6;text-align:left;">'
-            . '<th>Container</th><th>Customer</th><th>Destination</th><th>Left factory</th><th>Days so far</th></tr>';
-        foreach ($containers as $row) {
-            $left = ContainerTransit::date($row->dispatched_on);
-            $html .= '<tr style="border-top:1px solid #e5e7eb;vertical-align:top;">'
-                . '<td>' . self::e((string)$row->container_no) . '</td>'
-                . '<td>' . self::e((string)$row->customer) . '</td>'
-                . '<td>' . self::e((string)$row->destination) . '</td>'
-                . '<td>' . self::e($left !== '' ? date('d M Y', strtotime($left)) : '') . '</td>'
-                . '<td>' . self::e(ContainerTransit::label(ContainerTransit::days($left))) . '</td>'
-                . '</tr>';
+        $counts = ContainerSummary::counts($containers);
+        $pills = [
+            'wait' => 'background:#fff3df;color:#c2410c;',
+            'late' => 'background:#fdecec;color:#b91c1c;',
+            'soon' => 'background:#e5f8ee;color:#15803d;',
+            'info' => 'background:#e7f0ff;color:#1d4ed8;',
+        ];
+        $html = '<p style="margin:28px 0 0;font-size:28px;line-height:1.1;font-weight:800;color:#102a56;">Daily container summary</p>';
+        $html .= '<p style="margin:6px 0 14px;color:#64748b;">' . self::e(date('d F Y')) . '</p>';
+        $html .= '<table width="100%" cellpadding="0" cellspacing="8" style="border-collapse:separate;"><tr>';
+        foreach ([
+            [$counts['active'], 'ACTIVE', '#e7f0ff'],
+            [$counts['arriving'], 'ARRIVING SOON', '#e5f8ee'],
+            [$counts['delayed'], 'DELAYED', '#fdecec'],
+            [$counts['missing'], 'ETA MISSING', '#fff3df'],
+        ] as [$count, $label, $color]) {
+            $html .= '<td width="25%" style="background:' . $color . ';border-radius:14px;text-align:center;padding:14px 8px;">'
+                . '<div style="font-size:28px;font-weight:800;color:#102a56;">' . (int)$count . '</div>'
+                . '<div style="font-size:11px;font-weight:800;letter-spacing:.04em;">' . $label . '</div></td>';
         }
+        $html .= '</tr></table>';
+        $html .= '<table width="100%" cellpadding="8" cellspacing="0" style="border-collapse:collapse;font-size:13px;margin-top:8px;">'
+            . '<tr style="background:#f7fafc;text-align:left;color:#334155;">'
+            . '<th>Container / Customer</th><th>To</th><th>Left factory</th><th>Port ETA</th><th>Delivery ETA</th><th>Update</th></tr>';
+        $active = 0;
+        $attention = [];
+        $yesterday = [];
+        foreach ($containers as $row) {
+            if (ContainerSummary::deliveredYesterday($row)) {
+                $yesterday[] = $row;
+            }
+            if (ContainerSummary::delivered($row)) {
+                continue;
+            }
+            $active++;
+            $line = ContainerSummary::attention($row);
+            if ($line !== '') {
+                $attention[] = (string)$row->container_no . ' — ' . $line;
+            }
+            $tone = ContainerSummary::tone($row);
+            $updated = ContainerSummary::updatedAt($row);
+            $html .= '<tr style="border-top:1px solid #eef2f7;vertical-align:top;">'
+                . '<td><strong>' . self::e((string)$row->container_no) . '</strong><br>' . self::e((string)$row->customer)
+                . ($updated !== '' ? '<br><span style="color:#64748b;font-size:11px;">Last update: ' . self::e($updated) . '</span>' : '')
+                . '</td>'
+                . '<td>' . self::e((string)$row->destination) . '</td>'
+                . '<td>' . self::e(ContainerSummary::showDate($row->dispatched_on)) . '</td>'
+                . '<td>' . self::e(ContainerSummary::showDate($row->port_eta ?? '')) . '</td>'
+                . '<td>' . self::e(ContainerSummary::showDate($row->delivery_eta ?? '')) . '</td>'
+                . '<td><span style="display:inline-block;border-radius:999px;padding:4px 8px;font-weight:700;font-size:12px;' . ($pills[$tone] ?? $pills['info']) . '">'
+                . self::e(ContainerSummary::updateLabel($row)) . '</span></td></tr>';
+        }
+        if ($active === 0) {
+            $html .= '<tr><td colspan="6">No containers are in transit.</td></tr>';
+        }
+        $html .= '</table>';
+        $html .= '<table width="100%" cellpadding="12" cellspacing="0" style="margin-top:12px;background:#fff6e5;border-radius:14px;"><tr><td>'
+            . '<strong>Needs attention</strong><br>'
+            . ($attention === [] ? 'Nothing needs attention.' : implode('<br>', array_map([self::class, 'e'], $attention)))
+            . '</td></tr></table>';
+        $delivered = '<strong>Delivered yesterday: ' . count($yesterday) . ' container' . (count($yesterday) === 1 ? '' : 's') . '</strong>';
+        if ($yesterday !== []) {
+            $lines = [];
+            foreach ($yesterday as $row) {
+                $lines[] = self::e((string)$row->container_no) . ' — ' . self::e((string)$row->destination)
+                    . ' — ' . self::e(ContainerTransit::label((int)$row->days_taken));
+            }
+            $delivered .= '<br>' . implode('<br>', $lines);
+        }
+        $html .= '<table width="100%" cellpadding="12" cellspacing="0" style="margin-top:8px;background:#e8f8ef;border-radius:14px;"><tr><td>' . $delivered . '</td></tr></table>';
+        $html .= '<p style="margin:14px 0 0;color:#64748b;font-size:12px;text-align:center;">Port ETA is arrival at the port. Delivery ETA is arrival at the customer.</p>';
 
-        return $html . '</table>';
+        return $html;
     }
 
     private static function e(string $value): string

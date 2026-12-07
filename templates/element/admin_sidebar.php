@@ -71,13 +71,6 @@
 							</li>
 						</ul>
 					</li>
-					<li class="<?php echo $isoController === 'containers' ? 'active' : ''; ?>">
-						<a href="<?php echo SITEURL; ?>admin/containers">
-							<i class="menu-icon fa fa-truck"></i>
-							<span class="menu-text"> Containers </span>
-						</a>
-						<b class="arrow"></b>
-					</li>
 					<?php endif; ?>
 					<?php if ($isoCan('overview')): ?>
 					<li class="<?php echo $isoOpen ? 'active open' : ''; ?>">

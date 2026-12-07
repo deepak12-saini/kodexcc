@@ -16,7 +16,7 @@ class ContainersController extends AppController
         $this->viewBuilder()->setLayout('admin_layout');
         $this->viewBuilder()->addHelper('Form');
         $this->checkAdminSession();
-        $this->set('title_for_layout', 'Containers');
+        throw new \Cake\Http\Exception\RedirectException(\Cake\Routing\Router::url(['prefix' => 'Logistics', 'controller' => 'Shipments', 'action' => 'index']));
     }
 
     public function index(): void

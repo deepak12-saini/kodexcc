@@ -133,6 +133,7 @@ class Application extends BaseApplication
 
             // Login posts only. Every other authenticated form still requires a token.
             return ($prefix === 'Hrms' && $action === 'login')
+                || ($prefix === 'Logistics' && $action === 'login')
                 || ($prefix === 'Admin' && in_array($action, ['login', 'forgot_password', 'forgotPassword'], true));
         });
 

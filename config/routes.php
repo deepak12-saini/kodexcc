@@ -67,6 +67,12 @@ return function (RouteBuilder $routes): void {
         $builder->fallbacks();
     });
 
+    $routes->prefix('Logistics', function (RouteBuilder $builder): void {
+        $builder->setRouteClass(DashedRoute::class);
+        $builder->connect('/', ['controller' => 'Shipments', 'action' => 'index']);
+        $builder->fallbacks();
+    });
+
     $routes->prefix('Admin', function (RouteBuilder $builder): void {
         $builder->setRouteClass(DashedRoute::class);
         // Legacy URL `admin/mailers/sendemail/{id}` → MailersController::sendSpecificationEmail (not AppController::sendemail).
@@ -133,6 +139,7 @@ return function (RouteBuilder $routes): void {
         $builder->connect('/tmclead', ['controller' => 'Fronts', 'action' => 'newlead']);
         $builder->connect('/admin', ['controller' => 'Users', 'action' => 'login', 'prefix' => 'Admin']);
         $builder->connect('/hrms', ['controller' => 'Users', 'action' => 'login', 'prefix' => 'Hrms']);
+        $builder->connect('/logistics', ['controller' => 'Shipments', 'action' => 'index', 'prefix' => 'Logistics']);
         $builder->connect('/contact-us', ['controller' => 'Fronts', 'action' => 'contact']);
         $builder->connect('/technical-literature/*', ['controller' => 'Fronts', 'action' => 'technical_literature']);
         $builder->connect('/durooem', ['controller' => 'Fronts', 'action' => 'durooem']);
