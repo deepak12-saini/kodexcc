@@ -93,8 +93,9 @@ class FrontsController extends AppController{
 		$isLocalEnv = str_contains($host, 'localhost') || str_contains($host, '127.0.0.1');
 		$this->set('isLocalEnv', $isLocalEnv);
 		
-		if(!empty($this->request->data))
-		{	
+		if ($this->request->is('post'))
+		{
+			$posted = $this->request->getData();
 			
 			$ipaddr = $this->ip_info();			
 			$isCaptchaValid = false;
@@ -103,7 +104,7 @@ class FrontsController extends AppController{
 			} else {
 				$post = [
 					'secret' => '6LdQkrYjAAAAAKV5TsNv6t772tIozc8JdzI6wy_n',
-					'response' => $_REQUEST['g-recaptcha-response'] ?? '',
+					'response' => (string)($posted['g-recaptcha-response'] ?? ''),
 				];
 				$ch = curl_init();
 				curl_setopt($ch, CURLOPT_URL,"https://www.google.com/recaptcha/api/siteverify");
@@ -118,15 +119,17 @@ class FrontsController extends AppController{
 			
 			if($isCaptchaValid)
 			{
-				if((strtolower($ipaddr['country']) == 'Australia') || (strtolower($ipaddr['country_code']) == 'in'))
+				$country = is_array($ipaddr) ? strtolower((string)($ipaddr['country'] ?? '')) : '';
+				$countryCode = is_array($ipaddr) ? strtolower((string)($ipaddr['country_code'] ?? '')) : '';
+				if ($country === 'australia' || $countryCode === 'in')
 				{	
 						
 							
-						$name =  $this->request->data['name'];
-						$lname =  $this->request->data['lname'];
-						$email =  $this->request->data['email'];
-						$phone =  $this->request->data['phone'];
-						$body =  $this->request->data['message'];
+						$name = (string)($posted['name'] ?? '');
+						$lname = (string)($posted['lname'] ?? '');
+						$email = (string)($posted['email'] ?? '');
+						$phone = (string)($posted['phone'] ?? '');
+						$body = (string)($posted['message'] ?? '');
 						
 						$contact = array();
 						$contact['Contact']['name'] = $name.' '.$lname;
@@ -736,7 +739,7 @@ class FrontsController extends AppController{
 					$ip = $_SERVER['HTTP_CLIENT_IP'];
 			}
 		}
-		$purpose    = str_replace(array("name", "\n", "\t", " ", "-", "_"), NULL, strtolower(trim($purpose)));
+		$purpose    = str_replace(array("name", "\n", "\t", " ", "-", "_"), '', strtolower(trim((string)$purpose)));
 		$support    = array("country", "countrycode", "state", "region", "city", "location", "address");
 		$continents = array(
 			"AF" => "Africa",
@@ -748,8 +751,9 @@ class FrontsController extends AppController{
 			"SA" => "South America"
 		);
 		if (filter_var($ip, FILTER_VALIDATE_IP) && in_array($purpose, $support)) {
-			$ipdat = @json_decode(file_get_contents("http://www.geoplugin.net/json.gp?ip=" . $ip));
-			if (@strlen(trim($ipdat->geoplugin_countryCode)) == 2) {
+			$raw = @file_get_contents("http://www.geoplugin.net/json.gp?ip=" . $ip);
+			$ipdat = is_string($raw) ? json_decode($raw) : null;
+			if (is_object($ipdat) && strlen(trim((string)($ipdat->geoplugin_countryCode ?? ''))) === 2) {
 				switch ($purpose) {
 					case "location":
 						$output = array(

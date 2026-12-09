@@ -57,6 +57,7 @@ $this->Html->script('kodex-oem-home', ['block' => true]);
 				<h2 class="kx-h2 kx-h2--sm">Send a confidential message</h2>
 				<?php echo $this->Flash->render(); ?>
 				<form action="" method="post" class="kx-form" novalidate="novalidate" id="contact">
+					<input type="hidden" name="_csrfToken" value="<?= h((string)$this->request->getAttribute('csrfToken')) ?>">
 					<div class="kx-form__grid">
 						<div class="kx-form__field">
 							<label for="kx-name">First Name*</label>
