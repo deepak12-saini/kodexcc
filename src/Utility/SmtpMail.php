@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace App\Utility;
 
+use Cake\Core\Configure;
 use Cake\Mailer\TransportFactory;
 use RuntimeException;
 
@@ -14,6 +15,17 @@ class SmtpMail
 {
     public static function send(string $to, string $subject, string $html): void
     {
+        $graph = (array)Configure::read('GraphMail');
+        $tenant = trim((string)($graph['tenantId'] ?? ''));
+        $clientId = trim((string)($graph['clientId'] ?? ''));
+        $secret = (string)($graph['clientSecret'] ?? '');
+        $mailbox = trim((string)($graph['mailbox'] ?? ''));
+        if ($tenant !== '' && $clientId !== '' && $secret !== '' && $mailbox !== '') {
+            self::sendGraph($tenant, $clientId, $secret, $mailbox, $to, $subject, $html);
+
+            return;
+        }
+
         $cfg = (array)TransportFactory::getConfig('default');
         $host = (string)($cfg['host'] ?? 'smtp.gmail.com');
         $port = (int)($cfg['port'] ?? 587);
@@ -56,6 +68,85 @@ class SmtpMail
         } finally {
             fclose($fp);
         }
+    }
+
+    private static function sendGraph(string $tenant, string $clientId, string $secret, string $mailbox, string $to, string $subject, string $html): void
+    {
+        $token = self::graphToken($tenant, $clientId, $secret);
+        $payload = json_encode([
+            'message' => [
+                'subject' => $subject,
+                'body' => [
+                    'contentType' => 'HTML',
+                    'content' => $html,
+                ],
+                'toRecipients' => [
+                    ['emailAddress' => ['address' => $to]],
+                ],
+            ],
+            'saveToSentItems' => true,
+        ], JSON_UNESCAPED_UNICODE);
+        if ($payload === false) {
+            throw new RuntimeException('The email could not be prepared.');
+        }
+
+        $url = 'https://graph.microsoft.com/v1.0/users/' . rawurlencode($mailbox) . '/sendMail';
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => $payload,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 30,
+            CURLOPT_HTTPHEADER => [
+                'Authorization: Bearer ' . $token,
+                'Content-Type: application/json',
+            ],
+        ]);
+        $body = curl_exec($ch);
+        $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $err = curl_error($ch);
+        curl_close($ch);
+        if ($body === false) {
+            throw new RuntimeException('Could not reach Microsoft Graph. ' . $err);
+        }
+        if ($status !== 202) {
+            $decoded = json_decode((string)$body, true);
+            $message = (string)($decoded['error']['message'] ?? '');
+            if ($message === '') {
+                $message = 'Microsoft Graph returned HTTP ' . $status;
+            }
+            throw new RuntimeException($message);
+        }
+    }
+
+    private static function graphToken(string $tenant, string $clientId, string $secret): string
+    {
+        $ch = curl_init('https://login.microsoftonline.com/' . rawurlencode($tenant) . '/oauth2/v2.0/token');
+        curl_setopt_array($ch, [
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => http_build_query([
+                'client_id' => $clientId,
+                'client_secret' => $secret,
+                'scope' => 'https://graph.microsoft.com/.default',
+                'grant_type' => 'client_credentials',
+            ]),
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 30,
+        ]);
+        $body = curl_exec($ch);
+        $err = curl_error($ch);
+        curl_close($ch);
+        if ($body === false) {
+            throw new RuntimeException('Could not sign in to Microsoft. ' . $err);
+        }
+        $decoded = json_decode((string)$body, true);
+        $token = (string)($decoded['access_token'] ?? '');
+        if ($token === '') {
+            $message = (string)($decoded['error_description'] ?? $decoded['error'] ?? 'Microsoft did not return an access token.');
+            throw new RuntimeException($message);
+        }
+
+        return $token;
     }
 
     private static function message(string $from, string $to, string $subject, string $html): string

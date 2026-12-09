@@ -3,8 +3,10 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Utility\SmtpMail;
 use Cake\Event\EventInterface;
-use Cake\Mailer\Mailer;
+use Cake\Log\Log;
+use Cake\Mailer\TransportFactory;
 
 class FrontsController extends AppController{
 	public $helpers = array('Html','Form','Session');
@@ -96,8 +98,6 @@ class FrontsController extends AppController{
 		if ($this->request->is('post'))
 		{
 			$posted = $this->request->getData();
-			
-			$ipaddr = $this->ip_info();			
 			$isCaptchaValid = false;
 			if ($isLocalEnv) {
 				$isCaptchaValid = true;
@@ -119,68 +119,59 @@ class FrontsController extends AppController{
 			
 			if($isCaptchaValid)
 			{
-				$country = is_array($ipaddr) ? strtolower((string)($ipaddr['country'] ?? '')) : '';
-				$countryCode = is_array($ipaddr) ? strtolower((string)($ipaddr['country_code'] ?? '')) : '';
-				if ($country === 'australia' || $countryCode === 'in')
-				{	
-						
-							
-						$name = (string)($posted['name'] ?? '');
-						$lname = (string)($posted['lname'] ?? '');
-						$email = (string)($posted['email'] ?? '');
-						$phone = (string)($posted['phone'] ?? '');
-						$body = (string)($posted['message'] ?? '');
-						
-						$contact = array();
-						$contact['Contact']['name'] = $name.' '.$lname;
-						$contact['Contact']['email'] = $email;
-						$contact['Contact']['phone'] = $phone;
-						$contact['Contact']['message'] = $body;
-						$contact['Contact']['created'] = date('Y-m-d H:i:s');			
-						$this->Contact->save($contact);
-						
-						$html = '<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8" /><meta name="viewport" content="width=device-width"/> <style type="text/css">* {  margin: 0;  padding: 0;  font-size: 100%;  font-family: "Helvetica Neue", "Helvetica", Helvetica, Arial, sans-serif;  line-height: 1.65; }img {  max-width: 100%;  margin: 0 auto;  display: block; }body,.body-wrap {  width: 100% !important;  height: 100%;  background: #efefef;  -webkit-font-smoothing: antialiased;  -webkit-text-size-adjust: none; }a {  color: #71bc37;  text-decoration: none; }.text-center {  text-align: center; }.text-right {  text-align: right; }.text-left {  text-align: left; }.button {  display: inline-block;  color: white;  background: #71bc37;  border: solid #71bc37;  border-width: 10px 20px 8px;
-							font-weight: bold;  border-radius: 4px; }h1, h2, h3, h4, h5, h6 {  margin-bottom: 20px;  line-height: 1.25; }h1 {  font-size: 32px; }h2 {  font-size: 28px; }h3 {  font-size: 24px; }h4 {  font-size: 20px; }h5 {  font-size: 16px; }p, ul, ol {  font-size: 16px;  font-weight: normal;  margin-bottom: 20px; }.container {  display: block !important;  clear: both !important;  margin: 0 auto !important;  max-width: 580px !important; }.container table {    width: 100% !important;    border-collapse: collapse; }.container .masthead {  padding: 80px 0;    background: #e2e2e2;    color: white; }.container .masthead h1 {      margin: 0 auto !important;      max-width: 90%;      text-transform: uppercase; }.container .content {    background: white;    padding: 30px 35px; }.container .content.footer {      background: none; }.container .content.footer p {    margin-bottom: 0;        color: #888;        text-align: center; font-size: 14px; }.container .content.footer a {        color: #888;        text-decoration: none;        font-weight: bold; }</style></head><body><table class="body-wrap"><tr><td class="container"><table><tr><td align="center" class="masthead"><img src="https://kodexcc.com/wp-content/themes/enviro/img/kodex-blue-logo.png"></td></tr>
-							<tr><td class="content">
-							<h2>Hi Kal,</h2>
-							<p>Here is the contact us detail: .</p>						
-							<p>Name: '.$name.' '.$lname.'</p>
-							<p>Email: '.$email.'</p>
-							<p>Phone: '.$phone.'</p>                      
-							<p></p>
-							<p>Message: '.$body.'</p>   
-							<p>Thanks.</p>
-							<p>KodexGlobal</p>
-							</td>
-							</tr>
-							</table>
-							</td>
-							</tr>   
-							</table>
-							</body>
-						</html>';		
+				$name = (string)($posted['name'] ?? '');
+				$lname = (string)($posted['lname'] ?? '');
+				$email = (string)($posted['email'] ?? '');
+				$phone = (string)($posted['phone'] ?? '');
+				$body = (string)($posted['message'] ?? '');
 
-						try{
-							$subject = SITENAME.' :: Contact Us';
-							$to = 'info@kodexcc.com';
-                            (new Mailer())
-                                ->setTransport('default')
-                                ->setFrom(['info@kodexcc.com' => 'Kodexcc'])
-                                ->setTo($to)
-                                ->setSubject($subject)
-                                ->setEmailFormat('html')
-                                ->deliver($html);
-						} catch (\Throwable $e) {
-                            // Do not block form submission if email sending fails.
-						}
-						$this->Session->setFlash('Your mesage has been sent successfully.','default',array('class' => 'alert alert-success'));
-						$this->redirect('/contact-us');						
-					
-				}else{
-					
-					$this->Session->setFlash('Your mesage has been sent successfully.','default',array('class' => 'alert alert-error'));
-					$this->redirect('/contact-us');
-				} 
+				$contact = array();
+				$contact['Contact']['name'] = $name.' '.$lname;
+				$contact['Contact']['email'] = $email;
+				$contact['Contact']['phone'] = $phone;
+				$contact['Contact']['message'] = $body;
+				$contact['Contact']['created'] = date('Y-m-d H:i:s');
+				try {
+					$contacts = $this->legacyModel('Contact');
+					if ($contacts) {
+						$contacts->save($contact);
+					}
+				} catch (\Throwable $e) {
+					Log::error('Contact enquiry was not saved: ' . $e->getMessage());
+				}
+
+				$html = '<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8" /></head><body>'
+					. '<h2>New contact enquiry</h2>'
+					. '<p>Name: '.h($name).' '.h($lname).'</p>'
+					. '<p>Email: '.h($email).'</p>'
+					. '<p>Phone: '.h($phone).'</p>'
+					. '<p>Message: '.nl2br(h($body)).'</p>'
+					. '</body></html>';
+
+				$cfg = (array)TransportFactory::getConfig('default');
+				$mailbox = strtolower(trim((string)($cfg['username'] ?? '')));
+				$recipients = ['info@kodexcc.com'];
+				if ($mailbox !== '' && !in_array($mailbox, $recipients, true)) {
+					$recipients[] = $mailbox;
+				}
+				$subject = SITENAME.' :: Contact Us';
+				$sent = false;
+				$lastError = '';
+				foreach ($recipients as $to) {
+					try {
+						SmtpMail::send($to, $subject, $html);
+						$sent = true;
+					} catch (\Throwable $e) {
+						$lastError = $e->getMessage();
+						Log::error('Contact form mail to ' . $to . ' failed: ' . $e->getMessage());
+					}
+				}
+				if ($sent) {
+					$this->Session->setFlash('Your message has been sent successfully.','default',array('class' => 'alert alert-success'));
+				} else {
+					$this->Session->setFlash('The enquiry was saved, but the email could not be sent. '.$lastError,'default',array('class' => 'alert alert-error'));
+				}
+				$this->redirect('/contact-us');
 			}else{
 				
 				$this->Session->setFlash('Please verify captcha','default',array('class' => 'alert alert-error'));
